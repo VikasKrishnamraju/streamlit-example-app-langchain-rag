@@ -6,5 +6,5 @@ __pycache__/
 .idea/
 .python-version
 store/
-.eval-llm
-
+.eval-llm/
+.deepeval/
