@@ -5,6 +5,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_openai import ChatOpenAI
 from langchain_community.llms import HuggingFaceHub
 from langchain_community.chat_models.huggingface import ChatHuggingFace
+from langchain_community.chat_models import ChatLiteLLM
 
 from dotenv import load_dotenv
 
@@ -35,6 +36,35 @@ def get_model(repo_id=ZEPHYR_ID, **kwargs):
         chat_model = ChatHuggingFace(llm=llm)
     return chat_model
 
+def basic_litellm_chain(model=None, prompt=None):
+    if not model:
+        
+        model = get_lite_llm_model()
+    if not prompt:
+        prompt = ChatPromptTemplate.from_template("Tell me the most noteworthy books by the author {author}")
+
+    chain = prompt | model
+    return chain
+
+def get_lite_llm_model():
+    os.environ["ANTHROPIC_API_KEY"] = ""
+    model = ChatLiteLLM(
+            model="anthropic/claude-sonnet-4-20250514",  # Provider must be specified
+            api_base="https://litellm.int.thomsonreuters.com",  # optional, for custom endpoints
+            temperature=0
+    )
+    return model
+
+def get_lite_llm_judge_model():
+    os.environ["OPENAI_API_KEY"] = ""
+    model = ChatLiteLLM(
+            model="openai/gpt-4",  # Provider must be specified
+            api_base="https://litellm.int.thomsonreuters.com",  # optional, for custom endpoints
+            temperature=0,
+            max_tokens=100
+    )
+    return model
+
 
 def basic_chain(model=None, prompt=None):
     if not model:
@@ -50,7 +80,8 @@ def main():
     load_dotenv()
 
     prompt = ChatPromptTemplate.from_template("Tell me the most noteworthy books by the author {author}")
-    chain = basic_chain(prompt=prompt) | StrOutputParser()
+    #chain = basic_chain(prompt=prompt) | StrOutputParser()
+    chain = basic_litellm_chain(prompt=prompt) | StrOutputParser()
 
     results = chain.invoke({"author": "William Faulkner"})
     print(results)
@@ -58,3 +89,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

@@ -1,10 +1,17 @@
 import streamlit as st
 from langchain_community.chat_message_histories import StreamlitChatMessageHistory
-from langchain_community.embeddings import OpenAIEmbeddings
+from litellm_embeddings import LiteLLMEmbeddings
 
 from ensemble import ensemble_retriever_from_docs
 from full_chain import create_full_chain, ask_question
 from local_loader import load_txt_files
+
+#Deep Eval 
+from deepeval import evaluate
+from deepeval.metrics import AnswerRelevancyMetric, HallucinationMetric
+from deepeval.test_case import LLMTestCase, LLMTestCaseParams
+
+from g_eval import judge
 
 st.set_page_config(page_title="LangChain & Streamlit RAG")
 st.title("LangChain & Streamlit RAG")
@@ -30,22 +37,70 @@ def show_ui(qa, prompt_to_user="How may I help you?"):
         with st.chat_message("assistant"):
             with st.spinner("Thinking..."):
                 response = ask_question(qa, prompt)
+                
+                # Evaluate the response using DeepEval manual test_case and metrics
+                try:
+                    # Get retriever for evaluation
+                    retriever = get_retriever()
+                    docs = retriever.invoke(prompt)
+                    test_case = LLMTestCase(
+                        input=prompt,
+                        actual_output=response.content,
+                        context=[doc.page_content for doc in docs]
+                    )
+
+                    metrics = [
+                        AnswerRelevancyMetric(),
+                        HallucinationMetric()
+                    ]
+                    results = evaluate(
+                        test_cases=[test_case],
+                        metrics=metrics
+                    )
+
+                    test_result = results.test_results[0]
+                    answer_relevancy_score = None
+                    hallucination_score = None
+
+                    for metric in test_result.metrics_data:
+                        if metric.name.lower() == "answer relevancy":
+                            answer_relevancy_score = metric.score
+                        elif metric.name.lower() == "hallucination":
+                            hallucination_score = metric.score
+
+                    if answer_relevancy_score is not None:
+                        st.sidebar.metric("Relevance ↗", f"{answer_relevancy_score:.2f}")
+                    if hallucination_score is not None:
+                        st.sidebar.metric("Hallucination ↘", f"{hallucination_score:.2f}")
+
+                except Exception as e:
+                    st.sidebar.error(f"DeepEval failed: {e}")
+
+                try:
+                    judge_output = judge(prompt, docs, response.content)
+                    st.sidebar.subheader("LLM-as-a-Judge")
+                    st.sidebar.write(judge_output)
+
+                except Exception as e:
+                    st.sidebar.error(f"G-Eval failed: {e}")
+
                 st.markdown(response.content)
         message = {"role": "assistant", "content": response.content}
         st.session_state.messages.append(message)
 
 
 @st.cache_resource
-def get_retriever(openai_api_key=None):
+def get_retriever():
     docs = load_txt_files()
-    embeddings = OpenAIEmbeddings(openai_api_key=openai_api_key, model="text-embedding-3-small")
+    # Use custom LiteLLM embeddings - no API key required, uses internal endpoint
+    embeddings = LiteLLMEmbeddings(model="text-embedding-3-small")
     return ensemble_retriever_from_docs(docs, embeddings=embeddings)
 
 
-def get_chain(openai_api_key=None, huggingfacehub_api_token=None):
-    ensemble_retriever = get_retriever(openai_api_key=openai_api_key)
+def get_chain():
+    # No need for API keys since we're using ChatLiteLLM with internal credentials
+    ensemble_retriever = get_retriever()
     chain = create_full_chain(ensemble_retriever,
-                              openai_api_key=openai_api_key,
                               chat_memory=StreamlitChatMessageHistory(key="langchain_messages"))
     return chain
 
@@ -65,28 +120,10 @@ def get_secret_or_input(secret_key, secret_name, info_link=None):
 
 
 def run():
-    ready = True
-
-    openai_api_key = st.session_state.get("OPENAI_API_KEY")
-    huggingfacehub_api_token = st.session_state.get("HUGGINGFACEHUB_API_TOKEN")
-
-    with st.sidebar:
-        if not openai_api_key:
-            openai_api_key = get_secret_or_input('OPENAI_API_KEY', "OpenAI API key",
-                                                 info_link="https://platform.openai.com/account/api-keys")
-        if not huggingfacehub_api_token:
-            huggingfacehub_api_token = get_secret_or_input('HUGGINGFACEHUB_API_TOKEN', "HuggingFace Hub API Token",
-                                                           info_link="https://huggingface.co/docs/huggingface_hub/main/en/quick-start#authentication")
-
-    if not openai_api_key:
-        st.warning("Missing OPENAI_API_KEY")
-        ready = False
-    if not huggingfacehub_api_token:
-        st.warning("Missing HUGGINGFACEHUB_API_TOKEN")
-        ready = False
+    ready = True 
 
     if ready:
-        chain = get_chain(openai_api_key=openai_api_key, huggingfacehub_api_token=huggingfacehub_api_token)
+        chain = get_chain()
         st.subheader("Ask me questions about this week's meal plan")
         show_ui(chain, "What would you like to know?")
     else:

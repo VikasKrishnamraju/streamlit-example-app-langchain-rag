@@ -4,15 +4,20 @@ from dotenv import load_dotenv
 from langchain.memory import ChatMessageHistory
 from langchain_core.prompts import ChatPromptTemplate
 
-from basic_chain import get_model
-from filter import ensemble_retriever_from_docs
+from basic_chain import get_model, get_lite_llm_model
+from ensemble import ensemble_retriever_from_docs
+from litellm_embeddings import LiteLLMEmbeddings
 from local_loader import load_txt_files
 from memory import create_memory_chain
 from rag_chain import make_rag_chain
 
 
 def create_full_chain(retriever, openai_api_key=None, chat_memory=ChatMessageHistory()):
-    model = get_model("ChatGPT", openai_api_key=openai_api_key)
+    # Use ChatLiteLLM instead of OpenAI
+    import os
+    from langchain_community.chat_models import ChatLiteLLM
+    
+    model = get_lite_llm_model()
     system_prompt = """You are a helpful AI assistant for busy professionals trying to improve their health.
     Use the following context and the users' chat history to help the user:
     If you don't know the answer, just say that you don't know. 
@@ -49,7 +54,8 @@ def main():
     console = Console()
 
     docs = load_txt_files()
-    ensemble_retriever = ensemble_retriever_from_docs(docs)
+    embeddings = LiteLLMEmbeddings(model="text-embedding-3-small")
+    ensemble_retriever = ensemble_retriever_from_docs(docs, embeddings=embeddings)
     chain = create_full_chain(ensemble_retriever)
 
     queries = [

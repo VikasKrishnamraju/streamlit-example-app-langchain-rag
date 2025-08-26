@@ -1,0 +1,1 @@
+{"LITELLM_MODEL_NAME": "anthropic/claude-sonnet-4-20250514", "LITELLM_API_KEY": "", "LITELLM_API_BASE": "https://litellm.int.thomsonreuters.com", "USE_LITELLM": "YES", "USE_AZURE_OPENAI": "NO", "USE_LOCAL_MODEL": "NO", "USE_GEMINI_MODEL": "NO"}
